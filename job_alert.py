@@ -169,8 +169,12 @@ CPH_LOCATIONS = [
     "bagsværd", "måløv", "skovlunde", "smørum", "virum", "nærum", "klampenborg",
 ]
 
+# Odense er også søgeområde. Kun selve byen; resten af Fyn sorteres fra.
+ODENSE_LOCATIONS = ["odense"]
+TARGET_LOCATIONS = CPH_LOCATIONS + ODENSE_LOCATIONS
+
 NON_CPH_LOCATIONS = [
-    "aarhus", "odense", "aalborg", "esbjerg", "randers", "kolding",
+    "aarhus", "aalborg", "esbjerg", "randers", "kolding",
     "horsens", "vejle", "silkeborg", "herning", "næstved", "fredericia",
     "viborg", "holstebro", "slagelse", "sønderborg", "hjørring",
     "holbæk", "svendborg", "nykøbing", "ringkøbing", "skive", "thisted",
@@ -197,7 +201,7 @@ def is_copenhagen_area(job: dict) -> bool:
     location = (job.get("location") or "").lower().strip()
     if not location:
         return not strict
-    for cph in CPH_LOCATIONS:
+    for cph in TARGET_LOCATIONS:
         if cph in location:
             return True
     for city in NON_CPH_LOCATIONS:
@@ -228,7 +232,7 @@ Kandidat-profil:
   Speciale om organisatorisk cyber resilience i en stor international logistikvirksomhed.
 - Profil: Struktur-, proces- og governance-menneske med teknisk forståelse. Ikke udvikler;
   kan læse og justere eksisterende kode med AI-assistance.
-- Søger: Stillinger i Storkøbenhavn på junior- til mellemniveau, gerne finans og pharma.
+- Søger: Stillinger i Storkøbenhavn og Odense på junior- til mellemniveau, gerne finans og pharma.
 """
 
 RATING_RULES = """
@@ -364,6 +368,11 @@ ITJOBBANK_SEARCHES = [
     ("projektledelse",       "Storkøbenhavn", "Projektledelse"),
     ("ledelse",              "Storkøbenhavn", "Ledelse"),
     ("forretningsudvikling", "Storkøbenhavn", "Forretningsudvikling"),
+    # Fyn søges via stien /jobsoegning/<kategori>/fyn og filtreres strengt til Odense.
+    ("konsulent",            "Fyn", "Konsulent (Fyn)"),
+    ("projektledelse",       "Fyn", "Projektledelse (Fyn)"),
+    ("ledelse",              "Fyn", "Ledelse (Fyn)"),
+    ("forretningsudvikling", "Fyn", "Forretningsudvikling (Fyn)"),
 ]
 
 # Jobnet kræver NemID-login – ikke tilgængeligt for automatisk søgning
@@ -416,9 +425,9 @@ STEPSTONE_SEARCHES = [
 # Kilder der søges i. Kan ændres pr. profil (se --profile og apply_profile).
 ENABLED_SOURCES = {"itjobbank", "jobindex", "stepstone", "career_sites"}
 
-# Jobindex-områder. storkoebenhavn afgrænser selv; øvrige områder (fx "sjaelland")
-# filtreres strengt på kendte KBH-byer i CPH_LOCATIONS.
-JOBINDEX_AREAS = ["storkoebenhavn"]
+# Jobindex-områder. storkoebenhavn afgrænser selv; øvrige områder (fx "sjaelland" og "fyn")
+# filtreres strengt på kendte byer i TARGET_LOCATIONS (Storkøbenhavn og Odense).
+JOBINDEX_AREAS = ["storkoebenhavn", "fyn"]
 
 # psykologjob.dk (Dansk Psykolog Forenings jobbase). Regionskoder:
 # 1084 = Region Hovedstaden, 1085 = Region Sjælland (filtreres strengt på KBH-byer).
@@ -767,7 +776,11 @@ def scrape_jobindex(search_term: str, area: str = "storkoebenhavn") -> list[dict
 def scrape_itjobbank(category_slug: str, location: str, category_name: str) -> list[dict]:
     """Scraper IT Jobbank via Stash JSON (samme platform som Jobindex og StepStone)."""
     jobs = []
-    base = f"https://www.it-jobbank.dk/jobsoegning/{category_slug}?location={quote_plus(location.lower())}"
+    fyn = location.lower() == "fyn"
+    if fyn:
+        base = f"https://www.it-jobbank.dk/jobsoegning/{category_slug}/fyn?"
+    else:
+        base = f"https://www.it-jobbank.dk/jobsoegning/{category_slug}?location={quote_plus(location.lower())}"
     try:
         for job in _fetch_stash_pages(lambda page: f"{base}&page={page}", 1, 25):
             headline = job.get("headline", "")
@@ -787,6 +800,7 @@ def scrape_itjobbank(category_slug: str, location: str, category_name: str) -> l
                 "source":      "IT Jobbank",
                 "category":    category_name,
                 "description": _html_to_text(job.get("html", "")),
+                "strict_location": fyn,
             })
     except Exception as e:
         print(f"  [IT Jobbank] Fejl ved '{category_name}': {e}")
@@ -1077,7 +1091,7 @@ def collect_jobs() -> tuple[list[dict], list[dict]]:
     print(f"Efter deduplicering: {len(unique_jobs)}")
 
     cph_jobs = [j for j in unique_jobs if is_copenhagen_area(j)]
-    print(f"Efter geografisk filtrering (Storkøbenhavn): {len(cph_jobs)}")
+    print(f"Efter geografisk filtrering (Storkøbenhavn og Odense): {len(cph_jobs)}")
     FUNNEL["unique"] = len(unique_jobs)
     FUNNEL["area"] = len(cph_jobs)
 
@@ -1214,7 +1228,7 @@ def build_html_email(jobs: list[dict]) -> str:
 <div style="max-width:680px;margin:0 auto;padding:20px;">
   <div style="background:#323b4c;border-radius:10px 10px 0 0;padding:24px;color:#fff;">
     <h1 style="font-size:20px;margin:0 0 4px;">Job Alert · {today}</h1>
-    <p style="margin:0;color:#c9d1e0;font-size:13px;">{len(jobs)} nye opslag i Storkøbenhavn · {counts}</p>
+    <p style="margin:0;color:#c9d1e0;font-size:13px;">{len(jobs)} nye opslag i Storkøbenhavn og Odense · {counts}</p>
   </div>
   <div style="background:#f8f9fb;border:1px solid #e0e0e0;border-top:none;border-radius:0 0 10px 10px;padding:8px 24px 24px;">
     {sections}

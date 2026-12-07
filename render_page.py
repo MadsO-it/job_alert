@@ -171,7 +171,7 @@ footer { color: var(--muted); font-size: 12px; }
 </style>
 
 <header><div class="wrap">
-  <div class="eyebrow">Storkøbenhavn · Jobindex, IT Jobbank, StepStone og 28 karrieresider</div>
+  <div class="eyebrow">Storkøbenhavn og Odense · Jobindex, IT Jobbank, StepStone og 28 karrieresider</div>
   <h1>Job Alert KBH</h1>
   <p class="sub" id="sub"></p>
 </div></header>
