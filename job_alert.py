@@ -513,14 +513,30 @@ def _stash_date(value) -> str:
     return f"{digits[:4]}-{digits[4:6]}-{digits[6:8]}" if len(digits) == 8 else ""
 
 
+BOARD_TIMEOUT = 60      # Jobindex-familien svarer ofte først efter ca. 20 sek. fra datacentre
+BOARD_RETRY_PAUSE = 30  # pause før nyt forsøg efter HTTP 429
+
+
+def _board_get(url: str) -> requests.Response:
+    """GET mod Jobindex-familien med lang ventetid og to nye forsøg ved HTTP 429."""
+    for attempt in range(3):
+        resp = requests.get(url, headers=HEADERS, timeout=BOARD_TIMEOUT)
+        if resp.status_code != 429 or attempt == 2:
+            break
+        time.sleep(BOARD_RETRY_PAUSE * (attempt + 1))
+    return resp
+
+
 def _fetch_stash_pages(make_url, default_pages: int, page_size: int) -> list:
     """Henter Stash-resultater side for side. Uden CUTOFF_DATE hentes default_pages sider.
     Med CUTOFF_DATE fortsættes til en side er ældre end cutoff (højst BACKFILL_MAX_PAGES)."""
     max_pages = BACKFILL_MAX_PAGES if CUTOFF_DATE else default_pages
     results = []
     for page in range(1, max_pages + 1):
-        resp = requests.get(make_url(page), headers=HEADERS, timeout=20)
+        resp = _board_get(make_url(page))
         if resp.status_code != 200:
+            if not results:
+                raise RuntimeError(f"HTTP {resp.status_code}")
             break
         m = re.search(r'var Stash = ({.*?});\s*//\]\]>', resp.text, re.DOTALL)
         if not m:
@@ -630,7 +646,7 @@ def fetch_ad(job: dict) -> dict:
     if jix:
         url = f"https://www.{jix.group(1)}/jobannonce/{jix.group(2)}"
     try:
-        resp = requests.get(url, headers=HEADERS, timeout=20)
+        resp = _board_get(url) if jix else requests.get(url, headers=HEADERS, timeout=20)
         if resp.status_code != 200:
             return empty
         page = _decode(resp)

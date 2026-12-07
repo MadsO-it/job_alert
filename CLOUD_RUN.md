@@ -23,6 +23,9 @@ Resultatside: https://claude.ai/artifact/CqRmLzWfJJTaSDkE3brsbi
    ```bash
    python job_alert.py --export new.json --seen <arbejdsmappe>/jobs.json
    ```
+   Jobindex, IT Jobbank og StepStone svarer først efter ca. 20 sekunder pr. kald fra
+   datacentre, så scrapingen kan tage 20-40 minutter. Start den i baggrunden
+   (`nohup … > run.log 2>&1 &`) og vent på linjen "Skrevet til new.json" i loggen.
    Hvis en kilde giver 0 opslag på alle søgninger, er sidens struktur sandsynligvis
    ændret. Notér det i opsummeringen.
    Antal opslag pr. kilde gemmes i `new.json` under `sources` og vises som
