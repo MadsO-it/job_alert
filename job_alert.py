@@ -232,7 +232,7 @@ Kandidat-profil:
   Speciale om organisatorisk cyber resilience i en stor international logistikvirksomhed.
 - Profil: Struktur-, proces- og governance-menneske med teknisk forståelse. Ikke udvikler;
   kan læse og justere eksisterende kode med AI-assistance.
-- Søger: Stillinger i Storkøbenhavn og Odense på junior- til mellemniveau, gerne finans og pharma.
+- Søger: Stillinger primært i Storkøbenhavn (Odense følges af interesse) på junior- til mellemniveau, gerne finans og pharma.
 """
 
 RATING_RULES = """

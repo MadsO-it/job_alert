@@ -22,7 +22,7 @@ import json
 from datetime import datetime
 from pathlib import Path
 
-from job_alert import job_key
+from job_alert import CPH_LOCATIONS, ODENSE_LOCATIONS, job_key
 
 MAX_RUNS_ON_PAGE = 12
 JOB_FIELDS = ("title", "company", "location", "source", "link", "date", "deadline", "rating")
@@ -38,16 +38,27 @@ def _norm_link(link: str) -> str:
     return (link or "").split("?")[0].rstrip("/")
 
 
+def job_area(location) -> str:
+    """"odense" for opslag der kun ligger i Odense; alt andet er "kbh" (sidens standardvisning).
+    Et opslag med både en københavnsk by og Odense vises under København."""
+    loc = (location or "").lower()
+    if any(c in loc for c in CPH_LOCATIONS):
+        return "kbh"
+    return "odense" if any(o in loc for o in ODENSE_LOCATIONS) else "kbh"
+
+
 def build_history(history: dict, new: dict, ratings: dict, contacts: list | None = None) -> dict:
     jobs = []
     for j in new.get("jobs", []):
         rating = ratings.get(str(j.get("id")), "unrated")
         if rating not in ("green", "yellow", "red"):
             rating = "unrated"
-        jobs.append({k: _clean(j.get(k)) for k in JOB_FIELDS if k != "rating"} | {"rating": rating})
+        jobs.append({k: _clean(j.get(k)) for k in JOB_FIELDS if k != "rating"}
+                    | {"rating": rating, "area": job_area(j.get("location"))})
     excluded = [
         {"title": _clean(j.get("title")), "company": _clean(j.get("company")),
-         "link": _clean(j.get("link")), "excluded_by": j.get("excluded_by", "")}
+         "link": _clean(j.get("link")), "excluded_by": j.get("excluded_by", ""),
+         "area": job_area(j.get("location"))}
         for j in new.get("excluded", [])
     ]
     run_at = new.get("run_at") or datetime.now().isoformat(timespec="minutes")
@@ -171,7 +182,7 @@ footer { color: var(--muted); font-size: 12px; }
 </style>
 
 <header><div class="wrap">
-  <div class="eyebrow">Storkøbenhavn og Odense · Jobindex, IT Jobbank, StepStone og 28 karrieresider</div>
+  <div class="eyebrow"><span id="area-name">Storkøbenhavn</span> · Jobindex, IT Jobbank, StepStone og 28 karrieresider</div>
   <h1>Job Alert KBH</h1>
   <p class="sub" id="sub"></p>
 </div></header>
@@ -188,6 +199,8 @@ footer { color: var(--muted); font-size: 12px; }
     <div class="row">
       <label class="lbl" for="run">Kørsel</label>
       <select id="run"></select>
+      <label class="lbl" for="area">Område</label>
+      <select id="area"><option value="kbh">København</option><option value="odense">Odense</option></select>
     </div>
     <div class="row" id="chips" role="group" aria-label="Vis farver"></div>
   </div>
@@ -215,17 +228,29 @@ const el = (tag, attrs = {}, text) => { const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (text != null) e.textContent = text; return e; };
 
 const runSel = document.getElementById("run");
-DATA.runs.forEach((r, i) => runSel.append(el("option", { value: i }, `${fmtRun(r.run_at)} · ${r.jobs.length} nye`)));
+/* Område: København er altid standard ved åbning; Odense vælges aktivt. Ældre kørsler
+   uden feltet "area" er rene København-kørsler. */
+const areaSel = document.getElementById("area");
+const AREA_NAMES = { kbh: "Storkøbenhavn", odense: "Odense" };
+const inArea = j => (j.area || "kbh") === areaSel.value;
+function fillRuns() {
+  const cur = runSel.value || "0"; runSel.replaceChildren();
+  DATA.runs.forEach((r, i) => runSel.append(el("option", { value: i }, `${fmtRun(r.run_at)} · ${r.jobs.filter(inArea).length} nye`)));
+  runSel.value = cur;
+}
+fillRuns();
 
 const isHidden = j => dbState === "ready" && (marks.get(markId(j.link)) || {}).status === "hidden";
 
 function render() {
   const run = DATA.runs[+runSel.value || 0];
-  const hidden = run.jobs.filter(isHidden);
-  const visible = run.jobs.filter(j => !isHidden(j));
+  const areaJobs = run.jobs.filter(inArea);
+  document.getElementById("area-name").textContent = AREA_NAMES[areaSel.value];
+  const hidden = areaJobs.filter(isHidden);
+  const visible = areaJobs.filter(j => !isHidden(j));
   const counts = Object.fromEntries(ORDER.map(k => [k, visible.filter(j => j.rating === k).length]));
   document.getElementById("sub").textContent =
-    `${run.jobs.length} nye opslag ${fmtRun(run.run_at)} · ${counts.green} grønne, ${counts.yellow} gule, ${counts.red} røde` +
+    `${areaJobs.length} nye opslag ${fmtRun(run.run_at)} · ${counts.green} grønne, ${counts.yellow} gule, ${counts.red} røde` +
     (hidden.length ? ` · ${hidden.length} skjult` : "");
 
   const chips = document.getElementById("chips"); chips.replaceChildren();
@@ -246,7 +271,7 @@ function render() {
     jobs.forEach(j => g.append(jobCard(j, k, run)));
     list.append(g);
   });
-  if (!any) list.append(el("p", { class: "empty" }, !run.jobs.length ? "Ingen nye opslag i denne kørsel." :
+  if (!any) list.append(el("p", { class: "empty" }, !areaJobs.length ? (areaSel.value === "odense" ? "Ingen nye opslag fra Odense i denne kørsel." : "Ingen nye opslag i denne kørsel.") :
     !visible.length ? "Alle opslag i denne kørsel er skjult." : "Alle farver er slået fra. Tryk på en farve ovenfor."));
 
   const hid = document.getElementById("hidden");
@@ -254,7 +279,7 @@ function render() {
   document.getElementById("hidden-sum").textContent = `Skjulte opslag i denne kørsel (${hidden.length})`;
   document.getElementById("hidden-list").replaceChildren(...hidden.map(j => hiddenCard(j)));
 
-  const ex = run.excluded || [];
+  const ex = (run.excluded || []).filter(inArea);
   document.getElementById("excl").hidden = !ex.length;
   document.getElementById("excl-sum").textContent = `${ex.length} frasorteret af titelfilteret (senior, test, support, engineer mv.)`;
   const ul = document.getElementById("excl-list"); ul.replaceChildren();
@@ -444,6 +469,7 @@ function renderSaved() {
 function renderAll() { render(); renderSaved(); }
 
 runSel.onchange = render;
+areaSel.onchange = () => { fillRuns(); render(); };
 renderAll();
 
 (async () => {
