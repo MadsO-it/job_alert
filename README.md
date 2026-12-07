@@ -7,7 +7,7 @@ Bygget for at slippe for at scrolle jobsider hver dag. Det er min egen kandidat-
 ## Hvad det gør
 
 1. Henter aktuelle jobopslag fra 3 jobsider (IT Jobbank, Jobindex, StepStone)
-2. Filtrerer på geografi (Storkøbenhavn)
+2. Filtrerer på geografi (Storkøbenhavn og Odense)
 3. Sorterer opslag fra hvis titlen indeholder senior, test, support, engineer, udvikler eller tekniker (`TITLE_EXCLUDE_PATTERNS`)
 4. Lader Claude inddele resten i grøn / gul / rød ud fra min profil. Intet afvises af AI'en; jeg vurderer selv til sidst
 5. Husker hvilke opslag der allerede er vist, så du ikke får dubletter
